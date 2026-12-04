@@ -70,6 +70,13 @@ pipeline {
                 sh 'docker compose up -d'
             }
         }
+        stage('Application Health Check') {
+    steps {
+        sh '''
+            curl -f --retry 5 --retry-delay 3 --retry-connrefused http://localhost:5173
+        '''
+    }
+}
     }
 
     post {
