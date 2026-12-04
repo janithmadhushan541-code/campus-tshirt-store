@@ -1,5 +1,7 @@
 pipeline {
-    agent any
+    agent {
+    label 'rootless-docker-agent'
+}
 
     options {
         timestamps()
