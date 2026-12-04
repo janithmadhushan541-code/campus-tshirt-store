@@ -2,10 +2,10 @@ pipeline {
     agent {
     label 'rootless-docker-agent'
 }
-
-    options {
-        timestamps()
-    }
+options {
+    timestamps()
+    disableConcurrentBuilds()
+}
 
     stages {
         stage('Checkout') {
