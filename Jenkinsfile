@@ -41,6 +41,30 @@ pipeline {
         sh 'docker compose build'
     }
 }
+        stage('Push Docker Images') {
+    steps {
+        withCredentials([usernamePassword(
+            credentialsId: 'dockerhub-credentials',
+            usernameVariable: 'DH_USER',
+            passwordVariable: 'DH_TOKEN'
+        )]) {
+            sh '''
+                export DOCKER_CONFIG=$(mktemp -d)
+                trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+                echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+
+                docker tag campus-tshirt-store-client:latest chathura5716/campus-tshirt-store:client
+
+                docker tag campus-tshirt-store-server:latest chathura5716/campus-tshirt-store:server
+
+                docker push chathura5716/campus-tshirt-store:client
+
+                docker push chathura5716/campus-tshirt-store:server
+            '''
+        }
+    }
+}
                 stage('Deploy Application') {
             steps {
                 sh 'docker compose up -d'
