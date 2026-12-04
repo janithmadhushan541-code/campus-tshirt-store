@@ -259,12 +259,19 @@ print(json.dumps({
         
     }
 
-    post {
-        success {
-            echo 'Jenkins checkout and Docker access checks passed.'
-        }
-        failure {
-            echo 'Pipeline checks failed. Inspect Console Output for Git, DNS, or Docker permissions errors.'
-        }
+   post {
+    always {
+        sh '''
+            docker compose -p campus-test -f docker-compose.test.yml down -v --remove-orphans
+        '''
     }
+
+    success {
+        echo 'All CI/CD pipeline stages completed successfully.'
+    }
+
+    failure {
+        echo 'Pipeline failed. Check Jenkins Console Output.'
+    }
+}
 }
