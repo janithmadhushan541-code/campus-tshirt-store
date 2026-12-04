@@ -77,6 +77,13 @@ pipeline {
         '''
     }
 }
+        stage('Backend API Testing') {
+    steps {
+        sh '''
+            curl -f --retry 5 --retry-delay 3 --retry-connrefused http://localhost:5000/api/products
+        '''
+    }
+}
     }
 
     post {
