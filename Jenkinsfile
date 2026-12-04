@@ -84,6 +84,27 @@ pipeline {
         '''
     }
 }
+        stage('Authentication Testing') {
+    steps {
+        sh '''
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -X POST http://localhost:5000/api/auth/register \
+            -H "Content-Type: application/json" \
+            -d '{}')
+
+            test "$STATUS" = "400"
+
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -X POST http://localhost:5000/api/auth/login \
+            -H "Content-Type: application/json" \
+            -d '{}')
+
+            test "$STATUS" = "400"
+
+            echo "Authentication validation tests passed"
+        '''
+    }
+}
     }
 
     post {
