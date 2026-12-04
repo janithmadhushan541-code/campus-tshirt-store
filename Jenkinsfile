@@ -41,6 +41,11 @@ pipeline {
         sh 'docker compose build'
     }
 }
+                stage('Deploy Application') {
+            steps {
+                sh 'docker compose up -d'
+            }
+        }
     }
 
     post {
