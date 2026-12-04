@@ -105,6 +105,15 @@ pipeline {
         '''
     }
 }
+        stage('Start Test Environment') {
+    steps {
+        sh '''
+            docker compose -p campus-test -f docker-compose.test.yml up -d --build
+
+            curl -f --retry 15 --retry-delay 3 --retry-connrefused http://localhost:5001/api/health
+        '''
+    }
+}
     }
 
     post {
