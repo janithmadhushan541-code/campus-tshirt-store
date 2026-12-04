@@ -116,6 +116,48 @@ pipeline {
         '''
     }
 }
+        stage('Functional Authentication Tests') {
+    steps {
+        sh '''
+            set -eu
+
+            EMAIL="test-${BUILD_NUMBER}@example.com"
+            PASSWORD="TestPassword123"
+
+            echo "Testing Registration..."
+
+            STATUS=$(curl -sS -o /tmp/register-response-${BUILD_NUMBER}.json -w "%{http_code}" \
+                -X POST http://localhost:5001/api/auth/register \
+                -H "Content-Type: application/json" \
+                -d "{\\"name\\":\\"Test User\\",\\"email\\":\\"$EMAIL\\",\\"password\\":\\"$PASSWORD\\"}")
+
+            test "$STATUS" = "201"
+            echo "Registration Test Passed"
+
+            echo "Testing Login..."
+
+            STATUS=$(curl -sS -o /tmp/login-response-${BUILD_NUMBER}.json -w "%{http_code}" \
+                -X POST http://localhost:5001/api/auth/login \
+                -H "Content-Type: application/json" \
+                -d "{\\"email\\":\\"$EMAIL\\",\\"password\\":\\"$PASSWORD\\"}")
+
+            test "$STATUS" = "200"
+            echo "Login Test Passed"
+
+            TOKEN=$(python3 -c "import json; print(json.load(open('/tmp/login-response-${BUILD_NUMBER}.json'))['token'])")
+
+            echo "Testing JWT Authentication..."
+
+            curl -fsS -o /dev/null \
+                http://localhost:5001/api/auth/me \
+                -H "Authorization: Bearer $TOKEN"
+
+            echo "JWT Authentication Test Passed"
+
+            rm -f /tmp/register-response-${BUILD_NUMBER}.json /tmp/login-response-${BUILD_NUMBER}.json
+        '''
+    }
+}
     }
 
     post {
