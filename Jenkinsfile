@@ -157,6 +157,71 @@ pipeline {
             rm -f /tmp/register-response-${BUILD_NUMBER}.json /tmp/login-response-${BUILD_NUMBER}.json
         '''
     }
+} stage('Automated Order Testing') {
+    steps {
+        sh '''
+            set -eu
+
+            echo "Getting test product..."
+
+            PRODUCT=$(curl -fsS http://localhost:5001/api/products)
+
+            ORDER_DATA=$(echo "$PRODUCT" | python3 -c '
+import json, sys
+products = json.load(sys.stdin)
+p = next((p for p in products if p["stock"] > 0 and p["sizes"]), None)
+assert p is not None, "No available test products"
+
+print(json.dumps({
+    "customer": {
+        "name": "Test Customer",
+        "email": "order@example.com",
+        "phone": "0700000000",
+        "campus": "University of Ruhuna"
+    },
+    "items": [{
+        "productId": p["_id"],
+        "size": p["sizes"][0],
+        "quantity": 1
+    }]
+}))
+')
+
+            echo "Testing Order Creation..."
+
+            RESPONSE=$(mktemp)
+            trap 'rm -f "$RESPONSE"' EXIT
+
+            STATUS=$(curl -sS -o "$RESPONSE" -w "%{http_code}" \
+                -X POST http://localhost:5001/api/orders \
+                -H "Content-Type: application/json" \
+                -d "$ORDER_DATA")
+
+            test "$STATUS" = "201"
+
+            ORDER_ID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["orderId"])' "$RESPONSE")
+
+            echo "Order Creation Test Passed"
+
+            echo "Testing Order Retrieval..."
+
+            curl -fsS -o /dev/null \
+                http://localhost:5001/api/orders/$ORDER_ID
+
+            echo "Order Retrieval Test Passed"
+
+            echo "Testing Invalid Order..."
+
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+                -X POST http://localhost:5001/api/orders \
+                -H "Content-Type: application/json" \
+                -d '{}')
+
+            test "$STATUS" = "400"
+
+            echo "Invalid Order Validation Passed"
+        '''
+    }
 }
     }
 
