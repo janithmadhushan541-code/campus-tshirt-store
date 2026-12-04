@@ -157,7 +157,8 @@ pipeline {
             rm -f /tmp/register-response-${BUILD_NUMBER}.json /tmp/login-response-${BUILD_NUMBER}.json
         '''
     }
-} stage('Automated Order Testing') {
+} 
+        stage('Automated Order Testing') {
     steps {
         sh '''
             set -eu
