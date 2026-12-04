@@ -1,0 +1,21 @@
+services:
+  mongo-test:
+    image: mongo:7
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server-test:
+    build: ./server
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo-test:27017/campus_tee_test
+      JWT_SECRET: test-only-secret-not-for-production
+      CLIENT_ORIGIN: http://localhost:5173
+    ports:
+      - "127.0.0.1:5001:5000"
+    depends_on:
+      mongo-test:
+        condition: service_healthy
