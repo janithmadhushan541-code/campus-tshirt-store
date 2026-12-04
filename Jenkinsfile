@@ -35,7 +35,11 @@ pipeline {
                     echo "Jenkins can access the Docker daemon."
                 '''
             }
-        }
+        } stage('Build Docker Images') {
+    steps {
+        sh 'docker compose build'
+    }
+}
     }
 
     post {
