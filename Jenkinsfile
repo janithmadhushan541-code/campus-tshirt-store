@@ -223,6 +223,38 @@ print(json.dumps({
             echo "Invalid Order Validation Passed"
         '''
     }
+} 
+        stage('Seed Test Data') {
+    steps {
+        sh '''
+            set -eu
+
+            docker compose -p campus-test -f docker-compose.test.yml exec -T mongo-test mongosh campus_tee_test --quiet --eval '
+                db.products.updateOne(
+                    { name: "CI Test T-Shirt" },
+                    {
+                        $set: {
+                            name: "CI Test T-Shirt",
+                            description: "Product for automated testing",
+                            category: "Campus",
+                            price: 1500,
+                            image: "",
+                            sizes: ["S", "M", "L", "XL"],
+                            stock: 100,
+                            featured: false,
+                            updatedAt: new Date()
+                        },
+                        $setOnInsert: {
+                            createdAt: new Date()
+                        }
+                    },
+                    { upsert: true }
+                )
+            '
+
+            echo "Test Product Seeded Successfully"
+        '''
+    }
 }
     }
 
