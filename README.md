@@ -117,6 +117,8 @@ Admin sessions expire after eight hours or when the API restarts. Refreshing the
 - **Traffic spikes:** cache catalogue data, add database indexes, rate-limit sensitive endpoints, and use a CDN for product images.
 
 ## Important before deployment
+
+Jenkins automatic CI/CD pipeline test.
 - Set a strong unique `MONGODB_URI` and `PORT` in environment variables.
 - Add server-side validation and rate limiting.
 - Restrict CORS to your real frontend domain.
