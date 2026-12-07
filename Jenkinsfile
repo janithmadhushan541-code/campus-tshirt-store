@@ -218,6 +218,7 @@ print(json.dumps({
                         set -eu
 
                         export DOCKER_CONFIG=$(mktemp -d)
+                        export DOCKER_HOST=unix:///run/user/1001/docker.sock
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 
                         set +x
