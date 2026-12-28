@@ -11,6 +11,7 @@ pipeline {
     environment {
         IMAGE_REPO = 'chathura5716/campus-tshirt-store'
         AZURE_HOST = '172.198.59.148'
+        AZURE_USER = 'azureuser'
         AZURE_KNOWN_HOSTS = '/home/user/.ssh/campus_azure_known_hosts'
     }
 
@@ -306,17 +307,12 @@ print(json.dumps({
                 timeout(time: 15, unit: 'MINUTES')
             }
             steps {
-                withCredentials([sshUserPrivateKey(
-                    credentialsId: 'azure-ssh-credentials',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'SSH_USER'
-                )]) {
+                // A dedicated agent, because the desktop's own SSH agent refuses to sign unattended.
+                sshagent(credentials: ['azure-ssh-credentials']) {
                     sh '''
                         set -eu
 
-                        set -- -i "$SSH_KEY" \
-                            -o IdentitiesOnly=yes \
-                            -o BatchMode=yes \
+                        set -- -o BatchMode=yes \
                             -o ConnectTimeout=15 \
                             -o ServerAliveInterval=15 \
                             -o StrictHostKeyChecking=yes \
@@ -324,11 +320,11 @@ print(json.dumps({
                             -o UserKnownHostsFile="$AZURE_KNOWN_HOSTS"
 
                         scp "$@" docker-compose.prod.yml \
-                            "$SSH_USER@$AZURE_HOST:campus-store/docker-compose.prod.yml.new"
-                        scp "$@" scripts/deploy.sh "$SSH_USER@$AZURE_HOST:campus-store/deploy.sh"
+                            "$AZURE_USER@$AZURE_HOST:campus-store/docker-compose.prod.yml.new"
+                        scp "$@" scripts/deploy.sh "$AZURE_USER@$AZURE_HOST:campus-store/deploy.sh"
 
                         # Rolls back by itself and exits non-zero if the new version is unhealthy.
-                        ssh "$@" "$SSH_USER@$AZURE_HOST" "bash campus-store/deploy.sh $APP_VERSION"
+                        ssh "$@" "$AZURE_USER@$AZURE_HOST" "bash campus-store/deploy.sh $APP_VERSION"
                     '''
                 }
             }
