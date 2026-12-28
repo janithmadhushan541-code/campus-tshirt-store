@@ -307,7 +307,7 @@ print(json.dumps({
             }
             steps {
                 withCredentials([sshUserPrivateKey(
-                    credentialsId: 'azure-vm-ssh',
+                    credentialsId: 'azure-ssh-credentials',
                     keyFileVariable: 'SSH_KEY',
                     usernameVariable: 'SSH_USER'
                 )]) {
