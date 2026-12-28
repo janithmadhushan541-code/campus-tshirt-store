@@ -1,18 +1,20 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import AdminSession from '../models/AdminSession.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 
 const router = Router();
-const sessions = new Map();
 const lifetime = 8 * 60 * 60 * 1000;
 const loginWindow = 15 * 60 * 1000;
+// Counted separately by each server replica.
 let loginAttempts = 0;
 let resetAt = 0;
 const statuses = Order.schema.path('status').enumValues;
 const categories = Product.schema.path('category').enumValues;
 const hash = value => createHash('sha256').update(value).digest();
+const tokenHash = token => hash(token).toString('hex');
 const route = handler => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
 const stockLimit = 5;
 
@@ -21,7 +23,7 @@ router.use((_req, res, next) => {
   next();
 });
 
-router.post('/login', (req, res) => {
+router.post('/login', route(async (req, res) => {
   const configuredPassword = process.env.ADMIN_PASSWORD;
   if (!configuredPassword || configuredPassword.length < 16) {
     return res.status(503).json({ message: 'Set ADMIN_PASSWORD to at least 16 characters on the server.' });
@@ -42,30 +44,30 @@ router.post('/login', (req, res) => {
     return res.status(401).json({ message: 'Incorrect admin password.' });
   }
 
-  for (const [token, expiry] of sessions) {
-    if (expiry <= now) sessions.delete(token);
-  }
-  if (sessions.size >= 100) return res.status(429).json({ message: 'Too many active sessions.' });
+  const active = await AdminSession.countDocuments({ expiresAt: { $gt: new Date(now) } });
+  if (active >= 100) return res.status(429).json({ message: 'Too many active sessions.' });
   const token = randomBytes(32).toString('hex');
-  sessions.set(token, now + lifetime);
+  await AdminSession.create({ tokenHash: tokenHash(token), expiresAt: new Date(now + lifetime) });
   res.json({ token });
-});
+}));
 
 router.use((req, res, next) => {
   const token = req.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-  const expiry = sessions.get(token);
-  if (!expiry || expiry <= Date.now()) {
-    sessions.delete(token);
-    return res.status(401).json({ message: 'Please sign in to continue.' });
-  }
-  req.adminToken = token;
-  next();
+  const signInRequired = () => res.status(401).json({ message: 'Please sign in to continue.' });
+  if (!token) return signInRequired();
+  AdminSession.exists({ tokenHash: tokenHash(token), expiresAt: { $gt: new Date() } })
+    .then(session => {
+      if (!session) return signInRequired();
+      req.adminToken = token;
+      next();
+    })
+    .catch(next);
 });
 
-router.post('/logout', (req, res) => {
-  sessions.delete(req.adminToken);
+router.post('/logout', route(async (req, res) => {
+  await AdminSession.deleteOne({ tokenHash: tokenHash(req.adminToken) });
   res.sendStatus(204);
-});
+}));
 
 router.get('/overview', route(async (_req, res) => {
   const [groups, lowStock, products] = await Promise.all([
