@@ -83,7 +83,7 @@ export default function App() {
     <main>
       <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span></span> CAMPUS CULTURE, WORN PROUD</div>
+          <div className="eyebrow"><span></span> RUHUNA CAMPUS CULTURE, WORN PROUD</div>
           <h1>Wear your<br/><em>people.</em> Own<br/>your moment.</h1>
           <p>Campus tees, sports jerseys and event gear made for the memories you make together.</p>
           <a className="primary-button" href="#shop">Find your fit <ArrowRight size={17}/></a>
