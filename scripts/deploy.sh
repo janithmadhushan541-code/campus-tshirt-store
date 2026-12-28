@@ -3,6 +3,9 @@
 #
 # Usage: deploy.sh VERSION      e.g. deploy.sh 31 uses tags client-31 and server-31
 #
+# If docker-compose.prod.yml.new exists it is deployed too, and a rollback also
+# restores the previous Compose file.
+#
 # Tags must be unique per build: rolling back needs the previous tag to still
 # point at the previous image. Database migrations are NOT undone by a rollback,
 # so each migration must also work with the previous version of the server.
@@ -23,7 +26,10 @@ cd "$APP_DIR"
 exec 9>.deploy.lock
 flock -n 9 || { echo "Another deployment is already running." >&2; exit 3; }
 
-compose() { docker compose -f docker-compose.prod.yml "$@"; }
+COMPOSE_FILE_NAME=docker-compose.prod.yml
+compose() { docker compose -f "$COMPOSE_FILE_NAME" "$@"; }
+
+restore_compose_file() { cp "$COMPOSE_FILE_NAME.previous" "$COMPOSE_FILE_NAME"; }
 
 read_tag() { sed -n "s/^$1=//p" .env | tail -n 1; }
 
@@ -56,9 +62,15 @@ fi
 echo "Current: $OLD_CLIENT / $OLD_SERVER"
 echo "New:     $NEW_CLIENT / $NEW_SERVER"
 
-# Pull before touching anything, so a missing image leaves the site as it is.
+cp "$COMPOSE_FILE_NAME" "$COMPOSE_FILE_NAME.previous"
+if [[ -f "$COMPOSE_FILE_NAME.new" ]]; then
+  mv "$COMPOSE_FILE_NAME.new" "$COMPOSE_FILE_NAME"
+fi
+
+# Pull before restarting anything, so a missing image leaves the site as it is.
 # Shell variables take precedence over the values in .env.
 if ! CLIENT_TAG="$NEW_CLIENT" SERVER_TAG="$NEW_SERVER" compose pull --quiet client server; then
+  restore_compose_file
   echo "Pull failed. The running version was not changed." >&2
   exit 1
 fi
@@ -73,6 +85,7 @@ echo "Deployment of $VERSION failed. Recent logs:" >&2
 compose logs --tail 40 migrate server client >&2 || true
 
 echo "Rolling back to $OLD_CLIENT / $OLD_SERVER" >&2
+restore_compose_file
 set_tags "$OLD_CLIENT" "$OLD_SERVER"
 if compose up -d && healthy; then
   echo "Rollback successful. The previous version is running." >&2

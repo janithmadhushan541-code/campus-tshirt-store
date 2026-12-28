@@ -8,11 +8,23 @@ pipeline {
         disableConcurrentBuilds()
     }
 
+    environment {
+        IMAGE_REPO = 'chathura5716/campus-tshirt-store'
+        AZURE_HOST = '172.198.59.148'
+        AZURE_KNOWN_HOSTS = '/home/user/.ssh/campus_azure_known_hosts'
+    }
+
     stages {
 
         stage('Checkout') {
             steps {
                 checkout scm
+                script {
+                    // Unique per build, so a rollback always finds the old image.
+                    env.APP_VERSION = env.BUILD_NUMBER + '-' +
+                        sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+                    echo "Version: ${env.APP_VERSION}"
+                }
             }
         }
 
@@ -24,6 +36,8 @@ pipeline {
                     test -f server/Dockerfile
                     test -f docker-compose.yml
                     test -f docker-compose.test.yml
+                    test -f docker-compose.prod.yml
+                    test -f scripts/deploy.sh
 
                     echo "Required Docker configuration files found."
                 '''
@@ -227,13 +241,12 @@ print(json.dumps({
 
                         set -x
 
-                        docker tag campus-tshirt-store-client:latest chathura5716/campus-tshirt-store:client
-
-                        docker tag campus-tshirt-store-server:latest chathura5716/campus-tshirt-store:server
-
-                        docker push chathura5716/campus-tshirt-store:client
-
-                        docker push chathura5716/campus-tshirt-store:server
+                        for PART in client server; do
+                            docker tag "campus-tshirt-store-$PART:latest" "$IMAGE_REPO:$PART-$APP_VERSION"
+                            docker tag "campus-tshirt-store-$PART:latest" "$IMAGE_REPO:$PART"
+                            docker push "$IMAGE_REPO:$PART-$APP_VERSION"
+                            docker push "$IMAGE_REPO:$PART"
+                        done
                     '''
                 }
             }
@@ -281,6 +294,58 @@ print(json.dumps({
                     test "$STATUS" = "400"
 
                     echo "Authentication validation tests passed"
+                '''
+            }
+        }
+
+        stage('Deploy to Azure Production') {
+            when {
+                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH in ['main', 'origin/main'] }
+            }
+            options {
+                timeout(time: 15, unit: 'MINUTES')
+            }
+            steps {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: 'azure-vm-ssh',
+                    keyFileVariable: 'SSH_KEY',
+                    usernameVariable: 'SSH_USER'
+                )]) {
+                    sh '''
+                        set -eu
+
+                        set -- -i "$SSH_KEY" \
+                            -o IdentitiesOnly=yes \
+                            -o BatchMode=yes \
+                            -o ConnectTimeout=15 \
+                            -o ServerAliveInterval=15 \
+                            -o StrictHostKeyChecking=yes \
+                            -o HostKeyAlgorithms=ssh-ed25519 \
+                            -o UserKnownHostsFile="$AZURE_KNOWN_HOSTS"
+
+                        scp "$@" docker-compose.prod.yml \
+                            "$SSH_USER@$AZURE_HOST:campus-store/docker-compose.prod.yml.new"
+                        scp "$@" scripts/deploy.sh "$SSH_USER@$AZURE_HOST:campus-store/deploy.sh"
+
+                        # Rolls back by itself and exits non-zero if the new version is unhealthy.
+                        ssh "$@" "$SSH_USER@$AZURE_HOST" "bash campus-store/deploy.sh $APP_VERSION"
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Azure Production') {
+            when {
+                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH in ['main', 'origin/main'] }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    for URL_PATH in / /api/health /api/products; do
+                        curl -fsS -o /dev/null --retry 5 --retry-delay 3 --retry-all-errors --max-time 10 \
+                            "http://$AZURE_HOST$URL_PATH"
+                        echo "OK: $URL_PATH"
+                    done
                 '''
             }
         }
